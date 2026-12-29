@@ -208,6 +208,8 @@ body.is-idle #f-prev,body.is-idle #f-works,body.is-idle #f-work-add,body.is-idle
 td.src small{display:block;color:var(--muted);font-size:11px}
 .mode-pill{display:inline-block;font-size:11px;letter-spacing:.06em;text-transform:uppercase;background:rgba(255,255,255,.18);border-radius:4px;padding:2px 6px;margin-bottom:4px}
 #tabs-form{gap:0}#tabs-form button{font-size:13.5px;padding-left:2px;padding-right:2px}
+.pfg button{display:flex;flex-direction:column;align-items:flex-start;gap:2px;width:100%;border:0;background:var(--sunk);color:var(--fg);font:inherit;text-align:left;padding:10px 8px;border-radius:8px;cursor:pointer}.pfg td{padding:4px 0!important;border-bottom:0}.pfg small{color:var(--muted);font-size:13px}.passg{margin:6px 0}.passg button{display:flex;justify-content:space-between;gap:8px;width:100%;border:0;background:var(--sunk);color:var(--fg);font:inherit;text-align:left;padding:10px 8px;border-radius:8px;cursor:pointer}.passg small{color:var(--muted);white-space:nowrap}.pft{table-layout:fixed;width:100%}.pft th{white-space:normal;text-align:right;font-size:12px;letter-spacing:0;padding-inline:3px}.pft td.n{text-align:right}.pft td{padding-inline:3px;font-size:14.5px}.pft .pfn td{border-bottom:0;padding-bottom:0;font-weight:600}.pft .r{color:var(--bad);font-weight:700}.pft .g{color:var(--ok);font-weight:700}
+#pf-seg button{padding-inline:4px;font-size:14px}
 </style>
 <link rel="stylesheet" href="tema.css">
 <script src="tema.js"></script>
@@ -359,6 +361,12 @@ td.src small{display:block;color:var(--muted);font-size:11px}
       <div id="f-exists" class="hint" hidden></div>
     </section>
 
+    <section class="card" id="c-plan" hidden>
+      <h2><span>План и факт на <span id="pl-date"></span></span><span id="pl-sum"></span></h2>
+      <div class="tablewrap"><table class="pft"><thead><tr><th>План дня</th><th>Факт дня</th><th>План с начала</th><th>Факт с начала</th></tr></thead><tbody id="pl-body"></tbody></table></div>
+      <div class="hint">Факт — по сохранённым рапортам всех прорабов объекта. Обновляется после сохранения.</div>
+    </section>
+
     <section class="card" id="c-works">
       <h2><span>1. Работы за смену</span><span>объём</span></h2>
       <label class="idle"><input type="checkbox" id="f-idle"> Работ не было (простой, выходной)</label>
@@ -450,6 +458,12 @@ td.src small{display:block;color:var(--muted);font-size:11px}
       <h2>Итоги на дату</h2>
       <label class="f">Дата<input type="date" id="s-date"></label>
       <div class="hint" id="s-count"></div>
+    </section>
+    <section class="card" id="cs-pf" hidden>
+      <h2>План и факт <span id="pf-per"></span></h2>
+      <div class="seg" id="pf-seg"><button type="button" data-p="d">День</button><button type="button" data-p="w">Неделя</button><button type="button" data-p="m">Месяц</button><button type="button" data-p="a">Весь срок</button></div>
+      <div class="tablewrap" style="margin-top:10px"><table class="pft"><thead><tr><th>План</th><th>Факт</th><th>Откл.</th><th>%</th><th id="pf-full"></th></tr></thead><tbody id="pf-body"></tbody></table></div>
+      <div class="hint" id="pf-hint"></div>
     </section>
     <section class="card">
       <h2>Выполнение <span>сутки · месяц · с начала</span></h2>
@@ -895,6 +909,7 @@ function rowHint(r){
   const x=WORKS.find(w=>w.c===c);if(!x){h.textContent="";return;}
   const D=$("f-date").value,me=docId();const done=cumWorks(list().filter(q=>q.date<=D&&q.id!==me))[x.k]||0;
   h.textContent="По бюджету "+(x.t?fmt(x.t)+" "+x.u:"не задан")+" · было выполнено "+fmt(done)+" "+x.u+(x.t?" ("+fmt(done/x.t*100,1)+"%)":"");
+  {const pd=planIn(x,D,D);if(pd)h.textContent="План на день "+fmt(pd,1)+" "+x.u+" · "+h.textContent;}
   if(x.t&&done>x.t)h.className="wh bad";
   if(r.dataset.auto==="1"&&r.dataset.m==="d")h.textContent+=" · число меньше итога — считаю как объём за смену";
   const qv=num(r.querySelector(".wq").value);
@@ -905,7 +920,7 @@ function addWork(d){d=d||{};
   r.innerHTML='<select aria-label="Работа"></select><input class="wq" inputmode="decimal" placeholder="0" aria-label="Объём"><button type="button" class="btn del" aria-label="Удалить строку">×</button><input type="text" class="won" placeholder="Что сделано" hidden><input type="text" class="wou" placeholder="ед.: м³, м², т, шт (пусто — без объёма)" list="unit-list" hidden><div class="wm"><button type="button" data-m="d" aria-pressed="true">за смену</button><button type="button" data-m="t" aria-pressed="false">всего на сегодня</button></div><div class="wh"></div>';
   const sel=r.querySelector("select");
   const add=(v,t)=>{const o=document.createElement("option");o.value=v;o.textContent=t;sel.appendChild(o);};
-  add("","— выберите работу —");manual().forEach(x=>add(x.c,x.c+" · "+x.n+", "+x.u));usedExtras().forEach(e=>add("__x:"+e.n+"\u0001"+e.u,e.n+", "+e.u));add("__other","+ Новая работа (вписать название)…");
+  add("","— выберите работу —");{const gm={};manual().forEach(x=>{const t=x.c+" · "+shortN(x)+", "+x.u;if(!x.g){add(x.c,t);return;}let og=gm[x.g];if(!og){og=gm[x.g]=document.createElement("optgroup");og.label=x.g;sel.appendChild(og);}const o=document.createElement("option");o.value=x.c;o.textContent=t;og.appendChild(o);});}usedExtras().forEach(e=>add("__x:"+e.n+"\u0001"+e.u,e.n+", "+e.u));add("__other","+ Новая работа (вписать название)…");
   const q=r.querySelector(".wq"),on=r.querySelector(".won"),ou=r.querySelector(".wou");
   const wm=r.querySelector(".wm"),setM=m=>{r.dataset.m=m;wm.querySelectorAll("button").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.m===m)));q.placeholder=m==="t"?"всего":"0";rowHint(r);};
   wm.querySelectorAll("button").forEach(b=>b.onclick=()=>{r.dataset.auto="";setM(b.dataset.m);dirty=true;});
@@ -964,6 +979,7 @@ function readHaul(){const a=[];document.querySelectorAll("#f-haul .haul").forEac
 function cumWorks(rs){const dd=C&&C.d0date;const o=sumWorks(dd?rs.filter(r=>r.date>dd):rs);WORKS.forEach(x=>{if(x.d0)o[x.k]+=x.d0;});return o;}// рапорты до даты «выполнено ранее» включительно уже учтены в d0 — только история
 function sumWorks(rs){const o={};WORKS.forEach(x=>o[x.k]=0);rs.forEach(r=>{WORKS.forEach(x=>{const v=r.works&&r.works[x.c];if(typeof v==="number")o[x.k]+=v;});});return o;}
 function updProg(){
+  renderPlanDay();
   document.querySelectorAll("#f-works .wrow").forEach(rowHint);
   if(!$("v-pass").hidden)renderPass();
 }
@@ -1084,6 +1100,7 @@ function shiftText(o){
   L.push("ЛЮДИ: "+(pp.length?pplOf(o)+" чел. ("+pp.join(", ")+")":"не указаны"));
   if(!$("c-mach").hidden){if(!o.mach.length)L.push("ТЕХНИКА: нет");else{L.push("ТЕХНИКА: "+fmt(o.mach.reduce((a,m)=>a+(m.h||0),0))+" маш.-ч");o.mach.forEach(m=>L.push("• "+m.n+(m.q>1?" ×"+m.q:"")+" — "+(m.h!=null?fmt(m.h)+" ч":"часы не указаны")));}}
   if(!$("c-dt").hidden){if(!o.downtime.length)L.push("ПРОСТОЕВ И РЕМОНТОВ НЕТ");else{L.push("ПРОСТОИ И РЕМОНТ: "+fmt(o.downtime.reduce((a,d)=>a+(d.h||0),0))+" ч");o.downtime.forEach(d=>L.push("• "+(d.k||"Простой")+": "+(d.what||"")+" — "+fmt(d.h)+" ч"+(d.why?", "+d.why:"")+(d.fault?" (вина: "+d.fault+")":"")));}}
+  planText(o).forEach(s=>L.push(s));
   if(o.done){L.push("");L.push("РАБОТЫ НА ОБЪЕКТЕ ЗАВЕРШЕНЫ");}
   {const ot=o.idle?o.other.replace(/^Работ не было\.? ?/,""):o.other;if(ot){L.push("");L.push("ПРИМЕЧАНИЕ: "+ot);}}
   return L.join("\n");
@@ -1107,7 +1124,8 @@ function renderPass(){
   $("p-asof").textContent="Рапортов"+(C.db?" в базе":" на телефоне")+": "+all.length+(C.d0date?" · выполненное до "+ruDate(C.d0date)+" учтено":"");
   const pw=$("p-works");pw.innerHTML="";
   if(!WORKS.length){const d=document.createElement("div");d.className="empty";d.textContent="Бюджет объекта не задан";pw.appendChild(d);}
-  WORKS.forEach(x=>{const d=sc[x.k]||0,pct=x.t?d/x.t:0;const el=document.createElement("div");el.className="pw";
+  const pg={};WORKS.forEach(x=>{let box=pw;if(x.g){const key="pass|"+x.g;if(!pg[x.g]){const h=document.createElement("div");h.className="passg";const b=document.createElement("button");b.type="button";b.setAttribute("aria-expanded",String(!!gOpen[key]));const t=document.createElement("b");t.textContent=(gOpen[key]?"▾ ":"▸ ")+x.g;const m=document.createElement("small");const ws=WORKS.filter(q=>q.g===x.g),v=ws.filter(q=>q.t);m.textContent=v.length?"готово "+fmt(v.reduce((a,q)=>a+Math.min(1,(sc[q.k]||0)/q.t),0)/v.length*100,0)+"%":"работ: "+ws.length;b.appendChild(t);b.appendChild(m);b.onclick=()=>{gOpen[key]=!gOpen[key];renderPass();};h.appendChild(b);pg[x.g]=document.createElement("div");h.appendChild(pg[x.g]);pw.appendChild(h);}if(!gOpen[key])return;box=pg[x.g];}
+    const d=sc[x.k]||0,pct=x.t?d/x.t:0;const el=document.createElement("div");el.className="pw";
     el.innerHTML='<div class="pn"><span class="code"></span> <span class="nm"></span></div><div class="pv"><span>план <b class="a"></b></span><span>выполнено <b class="b"></b></span><span>остаток <b class="c"></b></span><span><b class="e"></b></span></div><div class="bar"><i></i></div>';
     el.querySelector(".code").textContent=x.c;el.querySelector(".nm").textContent=x.n+", "+x.u;
     if(isAuto(x)){const s=document.createElement("small");s.textContent="считается: "+srcLabel(x);el.querySelector(".pn").appendChild(s);}
@@ -1115,12 +1133,64 @@ function renderPass(){
     el.querySelector(".a").textContent=x.t?fmt(x.t):"не задан";el.querySelector(".b").textContent=fmt(d);
     el.querySelector(".c").textContent=x.t?fmt(Math.max(0,x.t-d)):"—";el.querySelector(".e").textContent=x.t?fmt(pct*100,1)+"%":"";
     if(x.t&&d>x.t)el.querySelector(".b").className="b bad";
-    el.querySelector(".bar i").style.width=Math.min(100,pct*100)+"%";if(!x.t)el.querySelector(".bar").remove();pw.appendChild(el);});
+    el.querySelector(".bar i").style.width=Math.min(100,pct*100)+"%";if(!x.t)el.querySelector(".bar").remove();box.appendChild(el);});
   const ex={};all.forEach(r=>(r.extra||[]).forEach(e=>{const k=nrm(e.n)+"|"+nrm(e.u);if(!ex[k])ex[k]={n:e.n,u:e.u,v:0};ex[k].v+=+e.v||0;}));
   const ks=Object.keys(ex);$("p-extra-card").hidden=!ks.length;
   const eb=$("p-extra").querySelector("tbody");eb.innerHTML="";
   ks.sort((a,b)=>ex[a].n.localeCompare(ex[b].n,"ru")).forEach(k=>{const tr=document.createElement("tr");tr.innerHTML='<td></td><td></td><td class="n"></td>';tr.children[0].textContent=ex[k].n;tr.children[1].textContent=ex[k].u;tr.children[2].textContent=ex[k].u===NOV?"выполнялась":fmt(ex[k].v);eb.appendChild(tr);});
 }
+// ---------- план и факт по дням (версия 2.4) ----------
+// Работа включается в план, если в паспорте у неё есть срок: s и e (ГГГГ-ММ-ДД). Календарь: cal:{wd:5|6|7, hol:[даты]}.
+// Объём делится поровну на рабочие дни срока; штучные работы — целиком на последний рабочий день. Объекты без сроков работают как раньше.
+const hasPlan=()=>WORKS.some(x=>x.s&&x.e);
+const dAdd=(d,n)=>{const x=new Date(d+"T12:00:00Z");x.setUTCDate(x.getUTCDate()+n);return x.toISOString().slice(0,10);};
+const dDow=d=>new Date(d+"T12:00:00Z").getUTCDay()||7;
+function isWD(d){const c=C.cal||{},wd=+c.wd||6;return dDow(d)<=wd&&!(c.hol||[]).includes(d);}
+function wdN(a,b){let n=0;for(let d=a;d<=b;d=dAdd(d,1))if(isWD(d))n++;return n;}
+function planIn(x,a,b){if(!x.s||!x.e||!x.t)return null;if(/^(шт|маш|компл)\.?$/i.test(String(x.u).trim())){let z=x.e;while(z>x.s&&!isWD(z))z=dAdd(z,-1);return z>=a&&z<=b?x.t:0;}const f=a>x.s?a:x.s,t=b<x.e?b:x.e;if(f>t)return 0;const all=wdN(x.s,x.e);return all?x.t*wdN(f,t)/all:0;}
+function perOf(p,D){if(p==="d")return[D,D];if(p==="w")return[dAdd(D,1-dDow(D)),D];if(p==="m")return[D.slice(0,7)+"-01",D];
+  const s=WORKS.filter(x=>x.s).map(x=>x.s).concat(list().map(r=>r.date)).sort()[0]||D;return[s<D?s:D,D];}
+function perEnd(p,D){if(p==="d")return D;if(p==="w")return dAdd(D,7-dDow(D));if(p==="m"){const x=new Date(Date.UTC(+D.slice(0,4),+D.slice(5,7),0,12));return x.toISOString().slice(0,10);}return "9999-12-31";}
+function planRows(p,D,rs){const [a,b]=perOf(p,D),end=perEnd(p,D),in_=(rs||list()).filter(r=>r.date>=a&&r.date<=b),fs=p==="a"?cumWorks((rs||list()).filter(r=>r.date<=b)):sumWorks(in_);
+  return WORKS.filter(x=>!isMachSrc(x)).map(x=>({x:x,plan:planIn(x,a,b),full:p==="a"?(x.t||null):planIn(x,a,end<x.e?end:x.e||a),fact:fs[x.k]||0,on:!!(x.s&&x.e&&x.s<=(p==="a"?"9999":end)&&x.e>=a)}))
+    .filter(o=>o.fact||p==="a"||(o.on&&(p!=="d"||o.plan!==0)));}
+const pfCls=o=>o.plan?(o.fact>=o.plan*0.95?"g":"r"):"";
+function pfRow(tb,cells,cls){const h=document.createElement("tr");h.className="pfn";const n=document.createElement("td");n.colSpan=cells.length-1;n.textContent=cells[0];h.appendChild(n);tb.appendChild(h);
+  const tr=document.createElement("tr");cells.slice(1).forEach((v,i)=>{const td=document.createElement("td");td.textContent=v;td.className="n "+((cls&&cls[i+1])||"");tr.appendChild(td);});tb.appendChild(tr);}
+// группы по адресам: у работы поле g; строка адреса раскрывается нажатием
+const gOpen={};const gOf=x=>x.g||"";const shortN=x=>{if(!x.g)return x.n;const i=x.n.indexOf(" — ");const t=i>0&&!/^мобилизац/i.test(x.n)?x.n.slice(i+3):x.n;return t.charAt(0).toUpperCase()+t.slice(1);};
+function gState(rows){const pl=rows.filter(o=>o.plan),lag=pl.filter(o=>o.fact<o.plan*0.95).length;const m=rows.find(o=>/демонтаж надземной/i.test(o.x.n));
+  const sn=m&&m.x.t&&m.tot!=null?"снос "+fmt(m.tot/m.x.t*100,0)+"%":"";
+  if(rows.every(o=>!o.x.s))return[(sn&&m.tot?sn+" · ":"")+"сроков нет",""];
+  return[(sn?sn+" · ":"")+(pl.length?(lag?"отстаёт работ: "+lag+" из "+pl.length:"план выполнен"):"по плану не начато"),pl.length?(lag?"r":"g"):""];}
+function drawGroups(tb,id,rows,ncol,def,line){const gs=[];rows.forEach(o=>{const g=gOf(o.x);if(!gs.includes(g))gs.push(g);});
+  gs.forEach(g=>{const rr=rows.filter(o=>gOf(o.x)===g),key=id+"|"+g,op=g===""||(gOpen[key]===undefined?def:gOpen[key]);
+    if(g!==""){const tr=document.createElement("tr");tr.className="pfg";const td=document.createElement("td");td.colSpan=ncol;const b=document.createElement("button");b.type="button";b.setAttribute("aria-expanded",String(op));
+      const st=gState(rr),t=document.createElement("b");t.textContent=(op?"▾ ":"▸ ")+g;const m=document.createElement("small");m.textContent=st[0];m.className=st[1];b.appendChild(t);b.appendChild(m);td.appendChild(b);tr.appendChild(td);tb.appendChild(tr);
+      b.onclick=()=>{gOpen[key]=!op;id==="day"?renderPlanDay():id==="pass"?renderPass():renderPF();};}
+    if(op)rr.forEach(line);});}
+const planCell=o=>o.plan===null?(o.x.s?"нет объёма":"нет сроков"):fmt(o.plan,1);
+function withTot(rows,D){const cum=cumWorks(list().filter(r=>r.date<=D));rows.forEach(o=>o.tot=cum[o.x.k]||0);return rows;}
+function renderPlanDay(){const c=$("c-plan");if(!c)return;c.hidden=!hasPlan();if(c.hidden)return;const D=$("f-date").value||todayISO(),tb=$("pl-body");tb.innerHTML="";$("pl-date").textContent=ruDate(D);
+  const day=withTot(planRows("d",D),D),all=planRows("a",D);const n=day.filter(o=>o.plan).length,ok=day.filter(o=>o.plan&&o.fact>=o.plan*0.95).length;
+  drawGroups(tb,"day",day,4,false,o=>{const t=all.find(q=>q.x===o.x)||{plan:null,fact:0};
+    pfRow(tb,[shortN(o.x)+", "+o.x.u,planCell(o),fmt(o.fact,1),t.plan===null?"—":fmt(t.plan,1),fmt(t.fact,1)],[0,0,pfCls(o),0,pfCls(t)]);});
+  if(!day.length){const first=WORKS.filter(x=>x.s).map(x=>x.s).sort()[0];const tr=document.createElement("tr");tr.innerHTML='<td colspan="4" class="empty"></td>';tr.firstChild.textContent=D<first?"Начало работ по графику — "+ruDate(first):"На эту дату работ по графику нет";tb.appendChild(tr);}
+  $("pl-sum").textContent=n?"выполнено "+ok+" из "+n:(isWD(D)?"":"выходной");}
+let pfP="d";
+function renderPF(){const c=$("cs-pf");if(!c)return;c.hidden=!hasPlan();if(c.hidden)return;const D=$("s-date").value||todayISO(),[a]=perOf(pfP,D),tb=$("pf-body");tb.innerHTML="";
+  document.querySelectorAll("#pf-seg button").forEach(b=>{b.setAttribute("aria-pressed",String(b.dataset.p===pfP));b.onclick=()=>{pfP=b.dataset.p;renderPF();};});
+  $("pf-per").textContent=a===D?ruDate(D):ruDate(a)+" – "+ruDate(D);
+  $("pf-full").textContent={d:"План дня",w:"План всей недели",m:"План всего месяца",a:"Объём"}[pfP];
+  const rows=withTot(planRows(pfP,D),D);
+  drawGroups(tb,"pf",rows,5,false,o=>{const k=pfCls(o);pfRow(tb,[shortN(o.x)+", "+o.x.u,planCell(o),fmt(o.fact,1),o.plan===null?"—":(o.fact-o.plan>0.05?"+":"")+fmt(o.fact-o.plan,1),o.plan?fmt(o.fact/o.plan*100,0)+"%":"—",o.full===null?"—":fmt(o.full,1)],[0,0,0,k,k,0]);});
+  if(!rows.length){const tr=document.createElement("tr");tr.innerHTML='<td colspan="5" class="empty">За этот период работ по графику нет</td>';tb.appendChild(tr);}
+  const days=new Set(list().filter(r=>r.date>=a&&r.date<=D).map(r=>r.date)).size;
+  $("pf-hint").textContent="Нажмите на адрес, чтобы раскрыть работы. План — на выбранную дату включительно. Рабочих дней: "+wdN(a,D)+", дней с рапортом: "+days+".";}
+function planText(o){if(!hasPlan())return[];const rs=list().filter(r=>r.id!==o.id).concat([o]),rows=planRows("d",o.date,rs),all=planRows("a",o.date,rs);if(!rows.length)return[];
+  const L=["","ПЛАН И ФАКТ ЗА ДЕНЬ (весь объект)"];rows.forEach(q=>{const t=all.find(z=>z.x===q.x);
+    L.push("• "+q.x.n+": план "+(q.plan===null?"не задан":fmt(q.plan,1))+", факт "+fmt(q.fact,1)+" "+q.x.u+(q.plan?" ("+fmt(q.fact/q.plan*100,0)+"%)":""));
+    if(t&&t.plan)L.push("   с начала: план "+fmt(t.plan,1)+", факт "+fmt(t.fact,1));});return L;}
 // ---------- итоги ----------
 const sumField=(rs,f)=>rs.reduce((a,r)=>a+(typeof r[f]==="number"?r[f]:0),0);
 function periods(D){const all=list();return{day:all.filter(r=>r.date===D),month:all.filter(r=>r.date.slice(0,7)===D.slice(0,7)&&r.date<=D),cum:all.filter(r=>r.date<=D)};}
@@ -1138,6 +1208,7 @@ function renderSum(){
   const D=$("s-date").value||todayISO();const P=periods(D);
   $("s-count").textContent="Рапортов на телефоне: "+list().length+" · на "+ruDate(D)+": "+P.day.length;
   const sd=sumWorks(P.day),sm=sumWorks(P.month),sc=cumWorks(P.cum);
+  renderPF();
   const tb=$("s-works").querySelector("tbody");tb.innerHTML="";
   WORKS.forEach(x=>{const pct=x.t?sc[x.k]/x.t:0;const tr=document.createElement("tr");
     tr.innerHTML='<td></td><td class="n"></td><td class="n"></td><td class="n"></td><td class="n"></td><td class="n"></td><td class="n"><div></div><div class="bar"><i></i></div></td>';
